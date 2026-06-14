@@ -1,4 +1,4 @@
-region: APAC
+region: EU
 rulelist:
   - amountfilter: ">18000"
   - blacklistproduct:

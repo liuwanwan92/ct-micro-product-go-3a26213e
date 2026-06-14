@@ -1,14 +1,14 @@
 {
-    "region": "APAC",
+    "region": "SA",
     "orderlist": [{
         "orderid" : "1",
-	"poductlist": [ "2" ,"3"],
+	"productlist": [ "2" ,"3"],
 	"amount":     33.44,
 	"useremail":  "abc@example.com",
 	"create_at":   ""
     }, {
         "orderid" : "2",
-	"poductlist": ["1", "2" ,"3"],
+	"productlist": ["1", "2" ,"3"],
 	"amount":     33.44,
 	"useremail":  "abc@example.com",
 	"create_at":   ""
