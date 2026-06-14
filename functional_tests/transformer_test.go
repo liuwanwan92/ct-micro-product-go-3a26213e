@@ -4,19 +4,17 @@
 package tests
 
 import (
-	"github.com/jarcoal/httpmock"
-	"github.com/shadowshot-x/micro-product-go/ordertransformerservice"
-	"go.uber.org/zap"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jarcoal/httpmock"
+	"github.com/shadowshot-x/micro-product-go/ordertransformerservice"
+	"go.uber.org/zap"
 )
 
-// we would again need http mocks to prevent external calls
-// but here we will test our code end to end.
-// We just want to test that the call runs from starting controller to the end http call
-func TestHealthCheckHandler(t *testing.T) {
+func TestTransformerEndToEnd(t *testing.T) {
 	log, _ := zap.NewProduction()
 	defer log.Sync()
 
@@ -37,17 +35,25 @@ func TestHealthCheckHandler(t *testing.T) {
 
 	req, err := http.NewRequest("GET", "/transformer/transform", nil)
 	if err != nil {
-		t.Fatalf("Got error in creating Http Test Request, %v", err)
+		t.Fatalf("failed to create request: %v", err)
 	}
 
-	outputCatcher := httptest.NewRecorder()
+	rr := httptest.NewRecorder()
 	h := http.HandlerFunc(transc.TransformerHandler)
-	h.ServeHTTP(outputCatcher, req)
+	h.ServeHTTP(rr, req)
 
-	outputBody := outputCatcher.Body
+	if rr.Code != http.StatusOK {
+		t.Errorf("status code: got %d, want %d. Body: %s", rr.Code, http.StatusOK, rr.Body.String())
+	}
 
+	body := rr.Body.String()
 	want := "Files Parsed and Validated"
-	if !strings.Contains(outputBody.String(), want) {
-		t.Errorf("Got Unexpected Output in the HTTP Response. want: %v, got: %v\n", outputBody.String(), want)
+	if !strings.Contains(body, want) {
+		t.Errorf("response body missing expected prefix.\n  got:  %q\n  want: contains %q", body, want)
+	}
+
+	callCount := httpmock.GetTotalCallCount()
+	if callCount != 1 {
+		t.Errorf("expected 1 POST to httpbin.org, got %d", callCount)
 	}
 }

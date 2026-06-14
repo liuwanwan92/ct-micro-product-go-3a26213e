@@ -5,7 +5,7 @@ unit-tests:
 	go test ./...
 
 functional-tests:
-	go test ./functional_tests/transformer_test.go
+	go test -tags integration ./functional_tests/...
 
 build:
 	docker build . -t shadowshotx/product-go-micro

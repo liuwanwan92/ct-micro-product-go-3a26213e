@@ -6,50 +6,122 @@ import (
 	"time"
 )
 
-func TestTokenValidation(t *testing.T) {
+const testSecret = "test-jwt-secret-for-unit-tests"
 
-	secret := GetSecret()
-	longExpiryClaims := ClaimsMap{
-		Aud: "frontend.knowsearch.ml",
-		Iss: "knowsearch.ml",
-		Exp: fmt.Sprint(time.Now().Add(time.Minute * 60).Unix()),
+func TestGenerateToken(t *testing.T) {
+	t.Parallel()
+
+	claims := ClaimsMap{
+		Aud: "test.example.com",
+		Iss: "example.com",
+		Exp: fmt.Sprint(time.Now().Add(time.Hour).Unix()),
 	}
-	longExpiryToken, err := GenerateToken("HS256", longExpiryClaims, secret)
+	token, err := GenerateToken("HS256", claims, testSecret)
 	if err != nil {
-		t.Error("Token generation failed")
+		t.Fatalf("GenerateToken failed: %v", err)
 	}
-	//Token with long expiry date must not be expired at this time
-	if EXPIRED_TOKEN == fmt.Sprint(ValidateToken(longExpiryToken, secret)) {
-		t.Error("Token must not be expired")
+	if token == "" {
+		t.Fatal("GenerateToken returned empty token")
 	}
+}
 
-	//Corrupt token i.e without 3 sections must throw 'Token is corrupt' on validation
-	corruptTokenString := "randomcorrupttokenstring"
-	if CORRUPT_TOKEN != fmt.Sprint(ValidateToken(corruptTokenString, secret)) {
-		t.Error("Should throw 'Token is corrupt' for corrupt tokens")
-	}
+func TestValidateToken(t *testing.T) {
+	t.Parallel()
 
-	//Invalid token i.e signature mismatched token must throw 'Invalid Token' on validation
-	invalidTokenString := longExpiryToken + "randomsignaturesuffix"
-	if INVALID_TOKEN != fmt.Sprint(ValidateToken(invalidTokenString, secret)) {
-		t.Error("Should throw 'Invalid Token' for invalid tokens")
-	}
+	t.Run("valid token", func(t *testing.T) {
+		t.Parallel()
+		claims := ClaimsMap{
+			Aud: "test.example.com",
+			Iss: "example.com",
+			Exp: fmt.Sprint(time.Now().Add(time.Hour).Unix()),
+		}
+		token, err := GenerateToken("HS256", claims, testSecret)
+		if err != nil {
+			t.Fatalf("GenerateToken failed: %v", err)
+		}
+		err = ValidateToken(token, testSecret)
+		if err != nil {
+			t.Fatalf("ValidateToken rejected a valid token: %v", err)
+		}
+	})
 
-	shortExpiryClaims := ClaimsMap{
-		Aud: "frontend.knowsearch.ml",
-		Iss: "knowsearch.ml",
-		Exp: fmt.Sprint(time.Now().Unix()),
-	}
-	shortExpiryToken, err := GenerateToken("HS256", shortExpiryClaims, secret)
-	if err != nil {
-		t.Error("Token generation failed")
-	}
-	//Sleep for 5 seconds to ensure token is expired
-	time.Sleep(5 * time.Second)
+	t.Run("corrupt token (not 3 parts)", func(t *testing.T) {
+		t.Parallel()
+		err := ValidateToken("randomcorrupttokenstring", testSecret)
+		if err == nil {
+			t.Fatal("ValidateToken: expected error for corrupt token, got nil")
+		}
+		if err.Error() != CORRUPT_TOKEN {
+			t.Errorf("ValidateToken error: got %q, want %q", err.Error(), CORRUPT_TOKEN)
+		}
+	})
 
-	//Expired token must throw 'Token Expired' on validation
-	if EXPIRED_TOKEN != fmt.Sprint(ValidateToken(shortExpiryToken, secret)) {
-		t.Error("Failed to detect expired token")
-	}
+	t.Run("invalid token (tampered signature)", func(t *testing.T) {
+		t.Parallel()
+		claims := ClaimsMap{
+			Aud: "test.example.com",
+			Iss: "example.com",
+			Exp: fmt.Sprint(time.Now().Add(time.Hour).Unix()),
+		}
+		token, err := GenerateToken("HS256", claims, testSecret)
+		if err != nil {
+			t.Fatalf("GenerateToken failed: %v", err)
+		}
+		tampered := token + "tampered"
+		err = ValidateToken(tampered, testSecret)
+		if err == nil {
+			t.Fatal("ValidateToken: expected error for tampered token, got nil")
+		}
+		if err.Error() != INVALID_TOKEN {
+			t.Errorf("ValidateToken error: got %q, want %q", err.Error(), INVALID_TOKEN)
+		}
+	})
 
+	t.Run("invalid token (wrong secret)", func(t *testing.T) {
+		t.Parallel()
+		claims := ClaimsMap{
+			Aud: "test.example.com",
+			Iss: "example.com",
+			Exp: fmt.Sprint(time.Now().Add(time.Hour).Unix()),
+		}
+		token, err := GenerateToken("HS256", claims, testSecret)
+		if err != nil {
+			t.Fatalf("GenerateToken failed: %v", err)
+		}
+		err = ValidateToken(token, "wrong-secret")
+		if err == nil {
+			t.Fatal("ValidateToken: expected error for wrong secret, got nil")
+		}
+		if err.Error() != INVALID_TOKEN {
+			t.Errorf("ValidateToken error: got %q, want %q", err.Error(), INVALID_TOKEN)
+		}
+	})
+
+	t.Run("expired token (no sleep needed)", func(t *testing.T) {
+		t.Parallel()
+		claims := ClaimsMap{
+			Aud: "test.example.com",
+			Iss: "example.com",
+			Exp: fmt.Sprint(time.Now().Add(-time.Minute).Unix()),
+		}
+		token, err := GenerateToken("HS256", claims, testSecret)
+		if err != nil {
+			t.Fatalf("GenerateToken failed: %v", err)
+		}
+		err = ValidateToken(token, testSecret)
+		if err == nil {
+			t.Fatal("ValidateToken: expected error for expired token, got nil")
+		}
+		if err.Error() != EXPIRED_TOKEN {
+			t.Errorf("ValidateToken error: got %q, want %q", err.Error(), EXPIRED_TOKEN)
+		}
+	})
+}
+
+func TestGetSecret(t *testing.T) {
+	t.Setenv("JWT_SECRET", "env-test-secret")
+	got := GetSecret()
+	if got != "env-test-secret" {
+		t.Errorf("GetSecret: got %q, want %q", got, "env-test-secret")
+	}
 }
